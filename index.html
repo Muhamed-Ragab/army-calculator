@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+</head>
+<body>
+<title>حاسبة تسريح الجيش</title>
+<meta name="claude:search" content="حاسبة عربية لتسريح الجيش: تكتب تاريخ بداية الخدمة وتختار مدتها (سنة أو سنة ونص أو سنتين أو 3 سنين) ونظام الإجازة (7 و7 أو 14 و7 أو 21 و7) فتطلع تاريخ إتمام المدة وتاريخ التسريح مع الدفعة المتوقعة، وتقويم لكل شهر فاضل بألوان الميداني والإجازة. شكلها نظيف وحديث، شبيهة بعدّاد التسريح أو حاسبة مدة الخدمة.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+<style>
+  /* layout: input rail on the right (RTL, sticky on desktop); results and month calendars flow beside it, one column on phones */
+  :root {
+    --bg: #F3F5F2;
+    --surface: #FFFFFF;
+    --sunk: #E8ECE6;
+    --ink: #15201A;
+    --muted: #5B6A60;
+    --line: #D9E0D7;
+    --duty: #2E6B45;
+    --on-duty: #FFFFFF;
+    --leave-soft: #FBEFCB;
+    --leave-ink: #7A5200;
+    --leave-line: #E2B34A;
+    --end: #15201A;
+    --on-end: #FFFFFF;
+    --release: #1D6FB8;
+    --on-release: #FFFFFF;
+    --f-text: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+    --f-display: "Readex Pro", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0F1613;
+      --surface: #17211C;
+      --sunk: #1F2B25;
+      --ink: #E8EFE9;
+      --muted: #98A89D;
+      --line: #2B3A32;
+      --duty: #5FB47C;
+      --on-duty: #0B120E;
+      --leave-soft: #3A2E0F;
+      --leave-ink: #F0C25A;
+      --leave-line: #8A6A1E;
+      --end: #E8EFE9;
+      --on-end: #0F1613;
+      --release: #6FB1EE;
+      --on-release: #0B120E;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0F1613;
+    --surface: #17211C;
+    --sunk: #1F2B25;
+    --ink: #E8EFE9;
+    --muted: #98A89D;
+    --line: #2B3A32;
+    --duty: #5FB47C;
+    --on-duty: #0B120E;
+    --leave-soft: #3A2E0F;
+    --leave-ink: #F0C25A;
+    --leave-line: #8A6A1E;
+    --end: #E8EFE9;
+    --on-end: #0F1613;
+    --release: #6FB1EE;
+    --on-release: #0B120E;
+    color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--ink); font-family: var(--f-text); }
+  .wrap {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .vh {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* calendar */
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .cell {
+    aspect-ratio: 1 / 1; display: grid; place-items: center; border-radius: 10px;
+    font-size: 13px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--muted);
+  }
+  .cell.duty { background: var(--duty); color: var(--on-duty); font-weight: 600; }
+  .cell.leave { background: var(--leave-soft); color: var(--leave-ink); box-shadow: inset 0 0 0 1px var(--leave-line); font-weight: 500; }
+  .cell.wait, .sw-wait {
+    background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px);
+  }
+  .cell.past { opacity: .55; }
+  .cell.end { background: var(--end); color: var(--on-end); font-weight: 700; box-shadow: none; }
+  .cell.release { background: var(--release); color: var(--on-release); font-weight: 700; box-shadow: none; }
+  .cell.today, .sw-today { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .sw-leave { background: var(--leave-soft); box-shadow: inset 0 0 0 1px var(--leave-line); }
+
+  .dp-btn { display:flex; width:100%; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--line); border-radius:16px; background:var(--surface); cursor:pointer; }
+  .dp-btn:hover, .dp-btn[aria-expanded="true"] { border-color:var(--duty); }
+  .dp-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; background:var(--duty); color:var(--on-duty); }
+  .dp-pop { position:absolute; inset-inline:0; top:calc(100% + 8px); z-index:20; padding:12px; border:1px solid var(--line); border-radius:18px; background:var(--surface); box-shadow:0 16px 40px rgb(0 0 0 / .2); }
+  .dp-pop[hidden] { display:none; }
+  .dp-nav, .dp-sel { height:36px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); }
+  .dp-nav { width:36px; font-size:20px; cursor:pointer; }
+  .dp-sel { min-width:0; padding:0 8px; font-size:14px; }
+  .dp-day { aspect-ratio:1; border-radius:10px; font-size:13px; cursor:pointer; }
+  .dp-day:hover { background:var(--sunk); }
+  .dp-day[aria-pressed="true"] { background:var(--duty); color:var(--on-duty); font-weight:700; }
+  button:focus-visible, select:focus-visible { outline:2px solid var(--duty); outline-offset:2px; }
+
+  .seg { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:4px; border-radius:14px; background:var(--sunk); }
+  .seg-dow { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .seg label { display:grid; place-items:center; min-height:40px; padding:4px; border:0; border-radius:10px; background:transparent; color:var(--ink); font-size:13px; text-align:center; cursor:pointer; }
+  .seg label:hover { background:var(--surface); }
+  .seg label:has(:checked) { background:var(--duty); color:var(--on-duty); font-weight:600; box-shadow:0 2px 6px rgb(0 0 0 / .18); }
+  .seg-rel label:has(:checked) { background:var(--release); color:var(--on-release); }
+  .seg label:has(:focus-visible), .pat label:has(:focus-visible) { outline:2px solid var(--duty); outline-offset:2px; }
+  .pat label { border-radius:14px; background:var(--sunk); border-color:transparent; }
+  .pat label:has(:checked) { background:var(--duty); border-color:var(--duty); box-shadow:0 2px 6px rgb(0 0 0 / .18); }
+  .switch { appearance:none; flex:none; width:44px; height:26px; padding:3px; border-radius:99px; background:var(--line); cursor:pointer; }
+  .switch::before { content:""; display:block; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .switch:checked { background:var(--duty); }
+  .switch:checked::before { transform:translateX(-18px); }
+  .switch:focus-visible { outline:2px solid var(--duty); outline-offset:2px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<style type="text/tailwindcss">
+  @theme inline {
+    --color-canvas: var(--bg);
+    --color-surface: var(--surface);
+    --color-sunk: var(--sunk);
+    --color-ink: var(--ink);
+    --color-muted: var(--muted);
+    --color-line: var(--line);
+    --color-duty: var(--duty);
+    --color-on-duty: var(--on-duty);
+    --color-end: var(--end);
+    --color-release: var(--release);
+    --color-on-release: var(--on-release);
+    --font-text: var(--f-text);
+    --font-display: var(--f-display);
+  }
+</style>
+
+<div id="app" dir="rtl" lang="ar" class="wrap mx-auto max-w-6xl py-6 font-text text-base text-ink sm:py-10">
+
+  <header class="mb-6 sm:mb-8">
+    <h1 class="font-display text-2xl font-bold sm:text-3xl">حاسبة تسريح الجيش</h1>
+    <p class="mt-2 max-w-xl text-muted">اكتب تاريخ بدايتك واختار مدة الخدمة ونظام الإجازة، وهتشوف تاريخ التسريح المتوقع وتقويم كل شهر فاضل عليك.</p>
+  </header>
+
+  <div class="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
+
+    <!-- input rail -->
+    <form id="form" class="rounded-3xl border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-4" autocomplete="off" novalidate>
+      <div>
+        <label for="start-btn" class="mb-2 block text-sm font-medium">بدأت الجيش امتى؟</label>
+        <input id="start" name="start" type="hidden">
+        <div id="dp" class="relative">
+          <button id="start-btn" type="button" aria-haspopup="dialog" aria-expanded="false" class="dp-btn">
+            <span class="dp-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+            <span class="min-w-0 flex-1 text-start"><b id="dpDay" class="block font-display text-lg leading-tight"></b><span id="dpSub" class="block text-xs text-muted"></span></span>
+          </button>
+          <div id="dpPop" role="dialog" aria-label="اختار تاريخ البداية" hidden class="dp-pop">
+            <div class="flex items-center gap-2">
+              <button id="dpPrev" type="button" class="dp-nav" aria-label="الشهر اللي قبله">›</button>
+              <select id="dpM" aria-label="الشهر" class="dp-sel flex-1"></select>
+              <select id="dpY" aria-label="السنة" class="dp-sel"></select>
+              <button id="dpNext" type="button" class="dp-nav" aria-label="الشهر اللي بعده">‹</button>
+            </div>
+            <div id="dpGrid" class="cal-grid mt-3 text-center"></div>
+            <button id="dpToday" type="button" class="mt-3 w-full rounded-xl bg-sunk py-2 text-sm font-medium">النهاردة</button>
+          </div>
+        </div>
+      </div>
+
+      <fieldset class="mt-5">
+        <legend class="mb-2 text-sm font-medium">مدة الخدمة</legend>
+        <div class="seg">
+          <label class="cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-sm transition has-[:checked]:border-duty has-[:checked]:bg-duty has-[:checked]:text-on-duty has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-duty">
+            <input class="vh" type="radio" name="months" value="12">سنة
+          </label>
+          <label class="cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-sm transition has-[:checked]:border-duty has-[:checked]:bg-duty has-[:checked]:text-on-duty has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-duty">
+            <input class="vh" type="radio" name="months" value="18">سنة ونص
+          </label>
+          <label class="cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-sm transition has-[:checked]:border-duty has-[:checked]:bg-duty has-[:checked]:text-on-duty has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-duty">
+            <input class="vh" type="radio" name="months" value="24">سنتين
+          </label>
+          <label class="cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-sm transition has-[:checked]:border-duty has-[:checked]:bg-duty has-[:checked]:text-on-duty has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-duty">
+            <input class="vh" type="radio" name="months" value="36">3 سنين
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="mt-5">
+        <legend class="mb-2 text-sm font-medium">نظام الإجازة</legend>
+        <div class="pat grid grid-cols-3 gap-2">
+          <label class="block cursor-pointer rounded-xl border border-line bg-surface px-2 py-3 text-center transition has-[:checked]:border-duty has-[:checked]:bg-duty has-[:checked]:text-on-duty has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-duty">
+            <input class="vh" type="radio" name="pattern" value="7-7">
+            <span class="block font-display text-lg font-bold">7 و 7</span>
+            <span class="block text-[11px] opacity-85">7 ميداني · 7 إجازة</span>
+          </label>
+          <label class="block cursor-pointer rounded-xl border border-line bg-surface px-2 py-3 text-center transition has-[:checked]:border-duty has-[:checked]:bg-duty has-[:checked]:text-on-duty has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-duty">
+            <input class="vh" type="radio" name="pattern" value="14-7">
+            <span class="block font-display text-lg font-bold">14 و 7</span>
+            <span class="block text-[11px] opacity-85">14 ميداني · 7 إجازة</span>
+          </label>
+          <label class="block cursor-pointer rounded-xl border border-line bg-surface px-2 py-3 text-center transition has-[:checked]:border-duty has-[:checked]:bg-duty has-[:checked]:text-on-duty has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-duty">
+            <input class="vh" type="radio" name="pattern" value="21-7">
+            <span class="block font-display text-lg font-bold">21 و 7</span>
+            <span class="block text-[11px] opacity-85">21 ميداني · 7 إجازة</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="mt-5" role="radiogroup" aria-labelledby="dowLabel">
+        <p id="dowLabel" class="mb-2 text-sm font-medium">بتنزل الإجازة يوم إيه؟</p>
+        <div class="seg seg-dow">
+          <label><input class="vh" type="radio" name="dow" value="6">سبت</label>
+          <label><input class="vh" type="radio" name="dow" value="0">أحد</label>
+          <label><input class="vh" type="radio" name="dow" value="1">اثنين</label>
+          <label><input class="vh" type="radio" name="dow" value="2">ثلاثاء</label>
+          <label><input class="vh" type="radio" name="dow" value="3">أربعاء</label>
+          <label><input class="vh" type="radio" name="dow" value="4">خميس</label>
+          <label><input class="vh" type="radio" name="dow" value="5">جمعة</label>
+        </div>
+        <p class="mt-2 text-xs text-muted">أول إجازة بتبدأ أول يوم بالاسم ده بعد ما تخلص أيام الميداني، وبعدها بتتكرر كل دورة. وترجع في نفس اليوم بعد مدة الإجازة.</p>
+      </div>
+
+      <fieldset class="mt-5">
+        <legend class="mb-2 text-sm font-medium">دفعات التسريح</legend>
+        <div class="seg seg-rel">
+          <label class="cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-sm transition has-[:checked]:border-release has-[:checked]:bg-release has-[:checked]:text-on-release has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-release">
+            <input class="vh" type="checkbox" name="rel" value="2">1 مارس
+          </label>
+          <label class="cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-sm transition has-[:checked]:border-release has-[:checked]:bg-release has-[:checked]:text-on-release has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-release">
+            <input class="vh" type="checkbox" name="rel" value="5">1 يونيو
+          </label>
+          <label class="cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-sm transition has-[:checked]:border-release has-[:checked]:bg-release has-[:checked]:text-on-release has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-release">
+            <input class="vh" type="checkbox" name="rel" value="8">1 سبتمبر
+          </label>
+          <label class="cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-sm transition has-[:checked]:border-release has-[:checked]:bg-release has-[:checked]:text-on-release has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-release">
+            <input class="vh" type="checkbox" name="rel" value="11">1 ديسمبر
+          </label>
+        </div>
+        <p class="mt-2 text-xs text-muted">التسريح بيتحسب لوحده مع أول دفعة بعد إتمام المدة. لو مختارتش حاجة بيستخدم 1 مارس و1 يونيو و1 ديسمبر.</p>
+      </fieldset>
+
+      <label class="mt-5 flex cursor-pointer items-center gap-3 text-sm">
+        <input id="all" type="checkbox" role="switch" class="switch">
+        <span>اعرض كل الشهور من أول يوم، مش الباقي بس</span>
+      </label>
+
+      <p id="exampleNote" class="mt-5 rounded-xl bg-sunk px-3.5 py-2.5 text-sm text-muted">دي بيانات مثال. غيّر التاريخ والمدة لبياناتك.</p>
+    </form>
+
+    <!-- results -->
+    <div class="min-w-0 space-y-6">
+      <p id="err" role="alert" hidden class="rounded-2xl border border-line bg-surface p-5 text-muted"></p>
+
+      <div id="results" class="space-y-6">
+        <section aria-live="polite" class="rounded-3xl border border-line bg-surface p-5 sm:p-7">
+          <p id="summary" class="mb-3 rounded-2xl bg-sunk px-4 py-3 leading-relaxed text-balance">—</p>
+          <p id="nextLeave" class="mb-6 rounded-2xl bg-[var(--leave-soft)] px-4 py-3 leading-relaxed text-balance text-[var(--leave-ink)]">—</p>
+          <div id="nf" class="mb-6 rounded-2xl bg-duty px-4 py-4 text-on-duty">
+            <p id="nfLabel" class="text-sm">فاضل على الميدانية الجاية</p>
+            <p class="mt-1 font-display text-4xl font-bold tabular-nums"><span id="nfHours"></span></p>
+            <p id="nfSub" class="mt-1 text-sm"></p>
+          </div>
+          <div class="grid gap-6 sm:grid-cols-2">
+            <div class="min-w-0 border-line sm:border-s sm:ps-6">
+              <p class="text-sm text-muted">إتمام المدة</p>
+              <p id="endMain" class="mt-1 font-display text-2xl font-bold leading-snug text-balance sm:text-3xl">—</p>
+              <p id="endSub" class="mt-1.5 text-sm text-muted">—</p>
+            </div>
+            <div class="order-first min-w-0">
+              <p id="relLabel" class="text-sm text-muted">التسريح المتوقع</p>
+              <p id="relMain" class="mt-1 font-display text-3xl font-bold leading-snug text-balance text-release sm:text-4xl">—</p>
+              <p id="relSub" class="mt-1.5 text-sm text-muted">—</p>
+            </div>
+          </div>
+
+          <div class="mt-7">
+            <div class="flex items-baseline justify-between gap-3 text-sm">
+              <span id="progText" class="text-muted">—</span>
+              <span id="progPct" class="font-display font-semibold tabular-nums">0%</span>
+            </div>
+            <div id="progBar" role="progressbar" aria-label="نسبة المدة اللي عدّت" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" class="mt-2 h-2.5 overflow-hidden rounded-full bg-sunk">
+              <div id="progFill" class="h-full rounded-full bg-duty transition-[width] duration-500" style="width:0%"></div>
+            </div>
+          </div>
+
+          <dl class="mt-6 grid grid-cols-3 gap-3">
+            <div class="border-t border-line pt-3">
+              <dt class="text-sm text-muted">ميداني فاضل</dt>
+              <dd id="stField" class="mt-1 font-display text-lg font-semibold tabular-nums">—</dd>
+            </div>
+            <div class="border-t border-line pt-3">
+              <dt class="text-sm text-muted">إجازات فاضلة</dt>
+              <dd id="stLeave" class="mt-1 font-display text-lg font-semibold tabular-nums">—</dd>
+            </div>
+            <div class="border-t border-line pt-3">
+              <dt class="text-sm text-muted">مدة الخدمة</dt>
+              <dd id="stTotal" class="mt-1 font-display text-lg font-semibold tabular-nums">—</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section>
+          <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+            <div>
+              <h2 id="calTitle" class="font-display text-xl font-bold">الشهور الباقية</h2>
+              <p id="calSub" class="mt-0.5 text-sm text-muted">—</p>
+            </div>
+            <ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="دليل الألوان">
+              <li class="flex items-center gap-2"><i class="inline-block size-4 rounded-md bg-duty"></i>ميداني</li>
+              <li class="flex items-center gap-2"><i class="sw-leave inline-block size-4 rounded-md"></i>إجازة</li>
+              <li class="flex items-center gap-2"><i class="inline-block size-4 rounded-md bg-end"></i>إتمام المدة</li>
+              <li class="flex items-center gap-2"><i class="inline-block size-4 rounded-md bg-release"></i>يوم التسريح</li>
+              <li class="flex items-center gap-2"><i class="sw-wait inline-block size-4 rounded-md border border-line"></i>لحد التسريح</li>
+              <li class="flex items-center gap-2"><i class="sw-today inline-block size-4 rounded-md"></i>النهاردة</li>
+            </ul>
+          </div>
+          <div id="cals" class="mt-4 grid gap-4 md:grid-cols-2"></div>
+        </section>
+      </div>
+
+      <p class="text-xs leading-relaxed text-muted">المدة بتتحسب بالتقويم من يوم البداية، يعني بداية 1/6/2026 وخدمة سنة تتم 1/6/2027. أيام الميداني والإجازة بتتوزع على المدة حسب النظام اللي اخترته، وأول إجازة بتبدأ في يوم الإجازة اللي حددته بعد ما تخلص أيام الميداني. تواريخ دفعات التسريح تقريبية، والتاريخ الرسمي بيطلع من وحدتك.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// <pure>
+const DAY = 86400000;
+const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const dayNum = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
+const diff = (a, b) => dayNum(a) - dayNum(b);
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const addMonths = (d, n) => {
+  const t = new Date(d.getFullYear(), d.getMonth() + n, d.getDate());
+  return t.getDate() === d.getDate() ? t : new Date(d.getFullYear(), d.getMonth() + n + 1, 0);
+};
+const toISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const parseISO = s => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getMonth() === +m[2] - 1 ? d : null;
+};
+const fmt = d => d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+const fmtLong = d => WEEKDAYS[d.getDay()] + ' ' + fmt(d);
+const daysAr = n => n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : (n >= 3 && n <= 10) ? n + ' أيام' : n + ' يوم';
+const monthsAr = n => n === 1 ? 'شهر' : n === 2 ? 'شهرين' : (n >= 3 && n <= 10) ? n + ' شهور' : n + ' شهر';
+const monthsApprox = n => { const mo = Math.round(n / 30.44); return mo < 1 ? 'أقل من شهر' : monthsAr(mo); };
+const durLabel = m => m === 12 ? 'سنة' : m === 18 ? 'سنة ونص' : m === 24 ? 'سنتين' : m === 36 ? '3 سنين' : monthsAr(m);
+
+// Service runs from the start date to the same date `months` later (the completion date, which is not a service day).
+// types[i] = 1 for a field day, 0 for a leave day. The first leave starts on the first `leaveDow` weekday after the
+// field days are done; after that it repeats leave, then field days.
+// Release is the first batch date on or after the completion date.
+function plan(start, months, duty, leave, relMonths, leaveDow) {
+  if (!relMonths.length) relMonths = [2, 5, 11];
+  const end = addMonths(start, months);
+  const total = diff(end, start);
+  const cycle = duty + leave, types = [];
+  let first = duty;
+  if (leaveDow >= 0) while ((start.getDay() + first) % 7 !== leaveDow) first++;
+  for (let i = 0; i < total; i++) types.push(i < first ? 1 : ((i - first) % cycle) < leave ? 0 : 1);
+  const ms = [...relMonths].sort((a, b) => a - b);
+  let release = null;
+  outer: for (let y = end.getFullYear(); y <= end.getFullYear() + 1; y++) {
+    for (const m of ms) {
+      const c = new Date(y, m, 1);
+      if (c >= end) { release = c; break outer; }
+    }
+  }
+  return { types, total, end, release };
+}
+
+function kindAt(p, start, d) {
+  const i = diff(d, start);
+  if (i < 0) return 'off';
+  if (i < p.total) return p.types[i] ? 'duty' : 'leave';
+  if (p.release && diff(d, p.release) < 0) return 'wait';
+  return 'off';
+}
+// Current or next leave: where it starts and the day you come back.
+function leaveAfter(p, start, today) {
+  const i0 = Math.max(diff(today, start), 0);
+  if (i0 >= p.total) return null;
+  const backFrom = i => { let j = i; while (j < p.total && !p.types[j]) j++; return addD(start, j); };
+  if (!p.types[i0]) {
+    let s = i0; while (s > 0 && !p.types[s - 1]) s--;
+    return { now: true, from: addD(start, s), back: backFrom(i0) };
+  }
+  for (let i = i0; i < p.total; i++) if (!p.types[i]) return { now: false, from: addD(start, i), back: backFrom(i) };
+  return null;
+}
+// First day of the next field stint strictly after today (or the start date if service hasn't begun).
+function nextField(p, start, today) {
+  const t = diff(today, start);
+  if (t < 0) return p.total ? start : null;
+  for (let i = t + 1; i < p.total; i++) if (p.types[i] && !p.types[i - 1]) return addD(start, i);
+  return null;
+}
+// </pure>
+
+(function () {
+  const $ = id => document.getElementById(id);
+  const STORE = 'army-calc-v2';
+  const defaults = { start: '2026-06-01', months: 12, pattern: '14-7', dow: 2, rel: [2, 5, 11], all: false };
+  const WEEK_HEAD = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
+  let touched = false;
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE);
+      if (!raw) return Object.assign({}, defaults);
+      touched = true;
+      return Object.assign({}, defaults, JSON.parse(raw));
+    } catch (e) { return Object.assign({}, defaults); }
+  }
+  function save(s) { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) {} }
+
+  function readState() {
+    const pat = document.querySelector('input[name="pattern"]:checked');
+    const mon = document.querySelector('input[name="months"]:checked');
+    return {
+      start: $('start').value,
+      months: mon ? +mon.value : 12,
+      pattern: pat ? pat.value : '14-7',
+      dow: +(document.querySelector('input[name="dow"]:checked') || { value: 2 }).value,
+      rel: Array.from(document.querySelectorAll('input[name="rel"]:checked')).map(i => +i.value),
+      all: $('all').checked
+    };
+  }
+  function applyState(s) {
+    $('start').value = s.start;
+    document.querySelectorAll('input[name="dow"]').forEach(r => { r.checked = (+r.value === +s.dow); });
+    document.querySelectorAll('input[name="months"]').forEach(r => { r.checked = (+r.value === +s.months); });
+    document.querySelectorAll('input[name="pattern"]').forEach(r => { r.checked = (r.value === s.pattern); });
+    document.querySelectorAll('input[name="rel"]').forEach(c => { c.checked = (s.rel || []).indexOf(+c.value) !== -1; });
+    $('all').checked = !!s.all;
+  }
+
+  function monthCard(y, m, ctx) {
+    const first = new Date(y, m, 1);
+    const dim = new Date(y, m + 1, 0).getDate();
+    const lead = (first.getDay() + 1) % 7; // week starts on Saturday
+    let cells = '', nd = 0, nl = 0;
+    for (let i = 0; i < lead; i++) cells += '<span aria-hidden="true"></span>';
+    for (let d = 1; d <= dim; d++) {
+      const date = new Date(y, m, d);
+      const kind = kindAt(ctx.p, ctx.start, date);
+      if (kind === 'duty') nd++; else if (kind === 'leave') nl++;
+      const dt = diff(date, ctx.today);
+      const isEnd = diff(date, ctx.p.end) === 0;
+      const isRel = !!ctx.p.release && diff(date, ctx.p.release) === 0;
+      const cls = ['cell', kind];
+      if (dt < 0) cls.push('past');
+      if (dt === 0) cls.push('today');
+      if (isEnd) cls.push('end');
+      if (isRel) cls.push('release');
+      const label = (isRel && isEnd) ? 'إتمام المدة والتسريح' : isRel ? 'يوم التسريح' : isEnd ? 'إتمام المدة'
+        : kind === 'duty' ? 'ميداني' : kind === 'leave' ? 'إجازة' : kind === 'wait' ? 'لحد التسريح' : '';
+      cells += '<div class="' + cls.join(' ') + '"' + (label ? ' title="' + d + ' ' + MONTHS[m] + ' · ' + label + '"' : '') + '>' + d +
+        (label ? '<span class="vh"> ' + label + '</span>' : '') + '</div>';
+    }
+    const counts = (nd || nl) ? 'ميداني ' + nd + ' · إجازة ' + nl : '';
+    const head = WEEK_HEAD.map(w => '<span>' + w + '</span>').join('');
+    return '<article class="rounded-2xl border border-line bg-surface p-4">' +
+      '<div class="flex items-baseline justify-between gap-3">' +
+        '<h3 class="font-display text-lg font-semibold">' + MONTHS[m] + ' <span class="font-normal text-muted tabular-nums">' + y + '</span></h3>' +
+        '<p class="text-xs text-muted tabular-nums">' + counts + '</p>' +
+      '</div>' +
+      '<div class="cal-grid mt-3 text-center text-[11px] text-muted">' + head + '</div>' +
+      '<div class="cal-grid mt-1.5">' + cells + '</div>' +
+    '</article>';
+  }
+
+  let nfDate = null;
+  function tick() {
+    $('nf').hidden = !nfDate;
+    if (!nfDate) return;
+    const now = new Date(), ms = nfDate - now;
+    if (ms <= 0) { render(); return; }
+    const mins = Math.ceil(ms / 60000), h = Math.floor(mins / 60), m = mins % 60;
+    $('nfHours').textContent = h + ' ساعة' + (m ? ' و ' + m + ' دقيقة' : '');
+    $('nfSub').textContent = 'تبدأ ' + fmtLong(nfDate) + ' الساعة 4 العصر';
+  }
+  setInterval(tick, 30000);
+
+  let view = new Date();
+  function drawPicker() {
+    const y = view.getFullYear(), m = view.getMonth(), sel = $('start').value;
+    $('dpM').value = m; $('dpY').value = y;
+    let out = WEEK_HEAD.map(w => '<span class="text-[11px] text-muted">' + w[0] + '</span>').join('');
+    for (let i = 0; i < (new Date(y, m, 1).getDay() + 1) % 7; i++) out += '<span></span>';
+    for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+      const iso = toISO(new Date(y, m, d));
+      out += '<button type="button" class="dp-day" data-d="' + iso + '" aria-label="' + fmt(new Date(y, m, d)) + '" aria-pressed="' + (iso === sel) + '">' + d + '</button>';
+    }
+    $('dpGrid').innerHTML = out;
+  }
+  function openPicker(open) {
+    if (open) { view = parseISO($('start').value) || new Date(); drawPicker(); }
+    $('dpPop').hidden = !open;
+    $('start-btn').setAttribute('aria-expanded', String(open));
+  }
+  function pick(iso) { $('start').value = iso; openPicker(false); $('start-btn').focus(); onChange(); }
+  $('dpM').innerHTML = MONTHS.map((n, i) => '<option value="' + i + '">' + n + '</option>').join('');
+  for (let y = 2000; y <= 2100; y++) $('dpY').add(new Option(y, y));
+  const move = n => { const d = new Date(view.getFullYear(), view.getMonth() + n, 1); if (d.getFullYear() >= 2000 && d.getFullYear() <= 2100) { view = d; drawPicker(); } };
+  $('start-btn').addEventListener('click', () => openPicker($('dpPop').hidden));
+  $('dpPrev').addEventListener('click', () => move(-1));
+  $('dpNext').addEventListener('click', () => move(1));
+  $('dpToday').addEventListener('click', () => pick(toISO(new Date())));
+  $('dpGrid').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (b) pick(b.dataset.d); });
+  ['input', 'change'].forEach(ev => $('dpPop').addEventListener(ev, e => {
+    e.stopPropagation();
+    view = new Date(+$('dpY').value, +$('dpM').value, 1); drawPicker();
+  }));
+  document.addEventListener('click', e => { if (!e.composedPath().includes($('dp'))) openPicker(false); });
+  $('dp').addEventListener('keydown', e => { if (e.key === 'Escape') { openPicker(false); $('start-btn').focus(); } });
+
+  function render() {
+    const s = readState();
+    const start = parseISO(s.start);
+    $('dpDay').textContent = start ? fmt(start) : 'اختار التاريخ';
+    $('dpSub').textContent = start ? 'يوم ' + WEEKDAYS[start.getDay()] : '';
+    if (!start || start.getFullYear() < 2000 || start.getFullYear() > 2100) {
+      $('err').textContent = 'اختار تاريخ بداية صحيح.';
+      $('err').hidden = false; $('results').hidden = true; return;
+    }
+    $('err').hidden = true; $('results').hidden = false;
+
+    const t = new Date();
+    const today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    const pm = /^(\d+)-(\d+)$/.exec(s.pattern) || ['', '14', '7'];
+    const p = plan(start, s.months, +pm[1], +pm[2], s.rel, s.dow);
+    const ti = diff(today, start);
+    // field duty starts at 4 PM, so today still counts before then
+    const nf = nextField(p, start, t.getHours() < 16 ? addD(today, -1) : today);
+    nfDate = nf && new Date(nf.getFullYear(), nf.getMonth(), nf.getDate(), 16);
+    tick();
+
+    let remField = 0, remLeave = 0;
+    for (let i = Math.max(ti, 0); i < p.total; i++) { if (p.types[i]) remField++; else remLeave++; }
+
+    const untilEnd = diff(p.end, today);
+    $('endMain').textContent = fmtLong(p.end);
+    $('endSub').textContent = ti < 0 ? 'بعد ' + daysAr(untilEnd) + ' من النهاردة'
+      : untilEnd > 0 ? 'فاضل ' + daysAr(untilEnd) + ' · حوالي ' + monthsApprox(untilEnd)
+      : untilEnd === 0 ? 'المدة بتتم النهاردة'
+      : 'اتمت من ' + daysAr(-untilEnd);
+
+    const gap = diff(p.release, p.end);
+    const untilRel = diff(p.release, today);
+    $('summary').textContent = (ti < 0 ? 'هتبدأ يوم ' : 'بدأت يوم ') + fmt(start) + '، ومدة خدمتك ' + durLabel(s.months) + '، و' +
+      (untilRel < 0 ? 'اتسرحت' : 'هتتسرح') + ' تقريبا يوم ' + fmt(p.release) + '.';
+    $('relLabel').textContent = 'التسريح المتوقع · دفعة 1 ' + MONTHS[p.release.getMonth()];
+    $('relMain').textContent = fmtLong(p.release);
+    $('relSub').textContent = (gap === 0 ? 'نفس يوم إتمام المدة' : 'بعد إتمام المدة بـ ' + daysAr(gap)) +
+      (untilRel > 0 ? ' · فاضل ' + daysAr(untilRel) : untilRel === 0 ? ' · النهاردة' : ' · اتسرحت');
+
+    const done = Math.min(Math.max(ti, 0), p.total);
+    const pct = Math.min(100, Math.round(done / p.total * 100));
+    $('progText').textContent = ti < 0 ? 'لسه ما بدأتش' : 'عدّى ' + daysAr(done) + ' من ' + daysAr(p.total);
+    $('progPct').textContent = pct + '%';
+    $('progFill').style.width = pct + '%';
+    $('progBar').setAttribute('aria-valuenow', String(pct));
+    $('stField').textContent = daysAr(remField);
+    $('stLeave').textContent = daysAr(remLeave);
+    $('stTotal').textContent = durLabel(s.months);
+
+    const nl = leaveAfter(p, start, today);
+    $('nextLeave').textContent = !nl ? 'مفيش إجازات فاضلة.'
+      : nl.now ? 'انت في إجازة دلوقتي من ' + fmtLong(nl.from) + '، وبترجع ' + fmtLong(nl.back) + '.'
+      : 'إجازتك الجاية تبدأ ' + fmtLong(nl.from) + '، وبترجع ' + fmtLong(nl.back) + '.';
+
+    const last = diff(p.release, p.end) > 0 ? p.release : p.end;
+    const finished = diff(today, last) > 0;
+    const from = (s.all || finished || ti <= 0) ? start : today;
+    const ctx = { p: p, start: start, today: today };
+    let html = '', count = 0;
+    let y = from.getFullYear(), m = from.getMonth();
+    while (y < last.getFullYear() || (y === last.getFullYear() && m <= last.getMonth())) {
+      html += monthCard(y, m, ctx); count++;
+      m++; if (m > 11) { m = 0; y++; }
+    }
+    $('cals').innerHTML = html;
+    $('calTitle').textContent = finished ? 'اتسرحت. دي شهور خدمتك' : (s.all || ti <= 0) ? 'كل الشهور' : 'الشهور الباقية';
+    $('calSub').textContent = monthsAr(count) + ' من ' + MONTHS[from.getMonth()] + ' ' + from.getFullYear() + ' لحد ' + MONTHS[last.getMonth()] + ' ' + last.getFullYear();
+  }
+
+  function onChange() {
+    if (!touched) { touched = true; $('exampleNote').hidden = true; }
+    render();
+    save(readState());
+  }
+
+  const form = $('form');
+  form.addEventListener('submit', e => e.preventDefault());
+  form.addEventListener('input', onChange);
+  form.addEventListener('change', onChange);
+
+  applyState(load());
+  $('exampleNote').hidden = touched;
+  render();
+})();
+</script>
+</body>
+</html>
